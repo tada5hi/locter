@@ -33,6 +33,32 @@ export type ModuleLoadSyncFn = (id: string) => unknown;
  */
 export type ModuleReaderStrategy = 'native' | 'transpile';
 
+/**
+ * How JSX syntax is compiled in transpiled modules (see
+ * `@babel/plugin-transform-react-jsx`).
+ */
+export type ModuleReaderJSXOptions = {
+    /**
+     * `classic` compiles to `pragma(...)` calls, `automatic` imports the
+     * factory from `${importSource}/jsx-runtime`. Default: `classic`.
+     */
+    runtime?: 'classic' | 'automatic',
+    /**
+     * Package the `automatic` runtime imports from. Default: `react`.
+     */
+    importSource?: string,
+    /**
+     * Factory called for elements by the `classic` runtime.
+     * Default: `React.createElement`.
+     */
+    pragma?: string,
+    /**
+     * Fragment component used by the `classic` runtime.
+     * Default: `React.Fragment`.
+     */
+    pragmaFrag?: string
+};
+
 export type ModuleReaderOptions = {
     /**
      * Load strategy. Default: `native`.
@@ -58,6 +84,13 @@ export type ModuleReaderOptions = {
      * enabled, changing it only affects modules not loaded yet.
      */
     alias?: Record<string, string>,
+    /**
+     * Compile JSX syntax in transpiled modules (`.jsx`, `.tsx`, ...):
+     * `true` for the defaults (`React.createElement`), or options for
+     * another factory or the automatic runtime. Without it, JSX syntax
+     * fails to parse. Default: `false`.
+     */
+    jsx?: boolean | ModuleReaderJSXOptions,
     /**
      * Custom asynchronous module loader. Only for strategy `native`. When
      * set, this replaces the built-in `await import(id)` call. Useful for test runners (e.g. Vitest)

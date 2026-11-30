@@ -7,6 +7,7 @@
 
 import { createJiti } from 'jiti';
 import type { JitiOptions } from 'jiti';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -26,11 +27,12 @@ import {
     isTypeScriptError,
 } from '../../../utils';
 import type { IReader } from '../../types';
-import { MODULE_FILE_EXTENSIONS } from './constants';
+import { MODULE_FILE_EXTENSIONS, TRANSPILE_ONLY_FILE_EXTENSIONS } from './constants';
 import type {
     ModuleLoadFn,
     ModuleLoadOptions,
     ModuleLoadSyncFn,
+    ModuleReaderJSXOptions,
     ModuleReaderOptions,
     ModuleReaderStrategy,
 } from './types';
@@ -265,6 +267,20 @@ function removeFailedModules(before: Set<string>, entry: string) : void {
     }
 }
 
+function hashJSXOptions(options: ModuleReaderJSXOptions) : string {
+    const normalized = [
+        options.runtime,
+        options.importSource,
+        options.pragma,
+        options.pragmaFrag,
+    ];
+
+    return createHash('sha256')
+        .update(JSON.stringify(normalized))
+        .digest('hex')
+        .slice(0, 16);
+}
+
 function validateOptions(options: ModuleReaderOptions) : void {
     const strategy = options.strategy ?? 'native';
 
@@ -299,6 +315,8 @@ export class ModuleReader implements IReader {
 
     protected alias?: Record<string, string>;
 
+    protected jsx?: boolean | ModuleReaderJSXOptions;
+
     protected loadFn?: ModuleLoadFn;
 
     protected loadSyncFn?: ModuleLoadSyncFn;
@@ -310,6 +328,7 @@ export class ModuleReader implements IReader {
         this.cache = options.cache;
         this.transpileCache = options.transpileCache;
         this.alias = options.alias;
+        this.jsx = options.jsx;
         this.loadFn = options.load;
         this.loadSyncFn = options.loadSync;
     }
@@ -334,7 +353,22 @@ export class ModuleReader implements IReader {
                 options.alias = this.alias;
             }
 
+            if (typeof this.jsx !== 'undefined') {
+                options.jsx = this.jsx;
+            }
+
             this.instance = createJiti(undefined as unknown as string, options);
+
+            // jiti's disk cache key tells JSX on from off, but not the JSX
+            // options: give every JSX configuration its own cache directory
+            // (inside the one jiti resolved), so another pragma or runtime
+            // never reuses stale output
+            const { fsCache } = this.instance.options;
+
+            if (isObject(this.jsx) && typeof fsCache === 'string') {
+                options.fsCache = path.join(fsCache, `jsx-${hashJSXOptions(this.jsx)}`);
+                this.instance = createJiti(undefined as unknown as string, options);
+            }
         }
 
         return this.instance;
@@ -349,6 +383,7 @@ export class ModuleReader implements IReader {
             cache: this.cache,
             transpileCache: this.transpileCache,
             alias: this.alias,
+            jsx: this.jsx,
             load: this.loadFn,
             loadSync: this.loadSyncFn,
         };
@@ -369,7 +404,8 @@ export class ModuleReader implements IReader {
         if (
             next.cache !== this.cache ||
             next.transpileCache !== this.transpileCache ||
-            next.alias !== this.alias
+            next.alias !== this.alias ||
+            next.jsx !== this.jsx
         ) {
             this.instance = undefined;
         }
@@ -378,10 +414,24 @@ export class ModuleReader implements IReader {
         this.cache = next.cache;
         this.transpileCache = next.transpileCache;
         this.alias = next.alias;
+        this.jsx = next.jsx;
         this.loadFn = next.load;
         this.loadSyncFn = next.loadSync;
 
         return previous;
+    }
+
+    protected transpilesDirectly(input: string, customLoader?: unknown) : boolean {
+        if (!isFileSystemPath(input)) {
+            return false;
+        }
+
+        if (this.strategy === 'transpile') {
+            return true;
+        }
+
+        return typeof customLoader === 'undefined' &&
+            (TRANSPILE_ONLY_FILE_EXTENSIONS as readonly string[]).includes(path.extname(input));
     }
 
     /**
@@ -406,9 +456,14 @@ export class ModuleReader implements IReader {
      * location) instead of the working directory. The async variant imports ESM packages natively (one shared
      * instance with the host); the sync variant resolves the `require`
      * condition, so a dual package may load as a separate CJS instance there.
+     *
+     * JSX-family files (`.jsx`, `.tsx`, `.mtsx`, `.ctsx`) take the
+     * transpiling path under 'native' too, unless a custom loader is set:
+     * Node cannot load them, and its require() reports a SyntaxError,
+     * which is never retried.
      */
     async read(input: string) {
-        if (this.strategy === 'transpile' && isFileSystemPath(input)) {
+        if (this.transpilesDirectly(input, this.loadFn)) {
             try {
                 return await this.useInstance().import(path.resolve(input));
             } catch (e) {
@@ -438,7 +493,7 @@ export class ModuleReader implements IReader {
     }
 
     readSync(input: string) {
-        if (this.strategy === 'transpile' && isFileSystemPath(input)) {
+        if (this.transpilesDirectly(input, this.loadSyncFn)) {
             try {
                 return this.useInstance()(path.resolve(input));
             } catch (e) {
