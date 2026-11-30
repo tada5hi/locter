@@ -23,6 +23,18 @@ locter 4.0 turns the library from a locator + loader into a **locator + reader +
 
 The `4.0.0-beta.*` entries below record how the line evolved during the prerelease phase.
 
+## [4.4.0](https://github.com/tada5hi/locter/compare/v4.3.0...v4.4.0) (2026-11-30)
+
+
+### Features
+
+* **format:** load jsx and tsx modules with a jsx reader option ([#927](https://github.com/tada5hi/locter/issues/927)) ([fd296fa](https://github.com/tada5hi/locter/commit/fd296faff36180009cf5e5ff619fedb8dda1610f))
+
+
+### Bug Fixes
+
+* **format:** retry TypeScript that Node can not strip with the transpiling loader ([#925](https://github.com/tada5hi/locter/issues/925)) ([ac6b3a5](https://github.com/tada5hi/locter/commit/ac6b3a5812b325b7458944889acdf3a6e79d04a3))
+
 ## [4.3.0](https://github.com/tada5hi/locter/compare/v4.2.0...v4.3.0) (2026-11-20)
 
 
