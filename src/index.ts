@@ -96,6 +96,7 @@ export type {
     ModuleLoadFn,
     ModuleLoadOptions,
     ModuleLoadSyncFn,
+    ModuleReaderJSXOptions,
     ModuleReaderOptions,
     ModuleReaderStrategy,
     ReadOptions,

@@ -514,7 +514,8 @@ built-in formats are pre-registered:
 - **text** (`.txt`): `TextReader` + `TextWriter` — raw string content, no
   value coercion (`read('notes.txt')` is the file content; writes accept
   strings only).
-- **module** (`.js`, `.mjs`, `.mts`, `.cjs`, `.cts`, `.ts`): `ModuleReader`
+- **module** (`.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`,
+  `.mtsx`, `.ctsx`): `ModuleReader`
   (read-only) — loads modules independent of the environment (cjs or esm).
 
 To register a format for other file types, use `registerFormat`. Rules are
@@ -756,6 +757,7 @@ const agent = await registry.read('./agents/foo/agent.ts');
 | `cache`          | `true`     | Keep loaded modules in memory. `false` requires `strategy: 'transpile'`.                |
 | `transpileCache` | on         | Persist transpiled output on disk: `false`, `true`, or a directory path.                |
 | `alias`          | none       | Map bare specifiers to fixed paths.                                                     |
+| `jsx`            | `false`    | Compile JSX syntax: `true` (`React.createElement`) or `{ runtime, importSource, pragma, pragmaFrag }`. |
 
 Under `'transpile'`, ESM packages from `node_modules` are still imported
 natively by `read`, so they stay one shared instance with the host's own
@@ -768,6 +770,24 @@ and by `setModuleReader(options)` for the global registry. Two combinations
 are rejected with a `LocterError`: `cache: false` with the `'native'`
 strategy (native imports cannot be loaded fresh), and custom `load` /
 `loadSync` functions with the `'transpile'` strategy.
+
+JSX-family files (`.jsx`, `.tsx`, `.mtsx`, `.ctsx`) always go through the
+transpiling loader, because Node cannot load them natively. This applies to
+the `'native'` strategy too, unless a custom `load` / `loadSync` is set. JSX
+syntax inside them only parses with the `jsx` option:
+
+```typescript
+setModuleReader({
+    // classic runtime with a custom factory ...
+    jsx: { pragma: 'h', pragmaFrag: 'Fragment' },
+    // ... or the automatic runtime of a JSX package
+    // jsx: { runtime: 'automatic', importSource: 'preact' },
+});
+```
+
+With the classic runtime, a TypeScript file (`.tsx`) drops an import that
+only the JSX output uses (`import { h } from './h'`). Name the pragma in the
+file (`/** @jsx h */`) to keep it, or use the automatic runtime.
 
 Limits of fresh reads:
 

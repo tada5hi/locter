@@ -464,5 +464,164 @@ describe('src/format/built-in/module (options)', () => {
         writeModule(dir, 'dep.mjs', 'export const value = 2;\n');
         expect(defaultOf(await reader.read(entry))).toEqual(1);
     });
+
+    it('should transpile imports of TSX and JSX files', async () => {
+        const dir = createScenario();
+
+        writeModule(dir, 'a.tsx', 'export const a: number = 1;\n');
+        writeModule(dir, 'b.mtsx', 'export const b: number = 2;\n');
+        writeModule(dir, 'c.ctsx', 'export const c: number = 3;\n');
+        writeModule(dir, 'd.jsx', 'export const d = 4;\n');
+
+        const entry = writeModule(dir, 'entry.ts', [
+            'import { a } from \'./a.tsx\';',
+            'import { b } from \'./b.mtsx\';',
+            'import { c } from \'./c.ctsx\';',
+            'import { d } from \'./d.jsx\';',
+            'export default a + b + c + d;',
+            '',
+        ].join('\n'));
+
+        const reader = new ModuleReader({ strategy: 'transpile' });
+
+        const value = await expectParity(
+            async () => defaultOf(await reader.read(entry)),
+            () => defaultOf(reader.readSync(entry)),
+        );
+
+        expect(value).toEqual(10);
+    });
+
+    it('should reject JSX syntax unless jsx is enabled', async () => {
+        const dir = createScenario();
+        const file = writeModule(dir, 'view.tsx', 'export default <div />;\n');
+        const reader = new ModuleReader({ strategy: 'transpile' });
+
+        await expect(reader.read(file)).rejects.toThrow(LoadError);
+        expect(() => reader.readSync(file)).toThrow(LoadError);
+    });
+
+    it('should transpile JSX syntax with a custom pragma', async () => {
+        const dir = createScenario();
+
+        writeModule(dir, 'view.jsx', [
+            'import { h, Fragment } from \'./h.ts\';',
+            'export default <><div id="a">x</div></>;',
+            '',
+        ].join('\n'));
+        writeModule(dir, 'h.ts', [
+            'export const Fragment = \'fragment\';',
+            'export function h(type: unknown, props: unknown, ...children: unknown[]) {',
+            '    return { type, props, children };',
+            '}',
+            '',
+        ].join('\n'));
+
+        const reader = new ModuleReader({
+            strategy: 'transpile',
+            jsx: { pragma: 'h', pragmaFrag: 'Fragment' },
+        });
+
+        const value = await expectParity(
+            async () => defaultOf(await reader.read(path.join(dir, 'view.jsx'))),
+            () => defaultOf(reader.readSync(path.join(dir, 'view.jsx'))),
+        );
+
+        expect(value).toEqual({
+            type: 'fragment',
+            props: null,
+            children: [{
+                type: 'div',
+                props: { id: 'a' },
+                children: ['x'],
+            }],
+        });
+    });
+
+    it('should keep an imported pragma in TSX files marked with a @jsx comment', async () => {
+        // documented boundary: the TypeScript transform drops imports only
+        // the JSX output references, unless the file names its pragma
+        const dir = createScenario();
+
+        writeModule(dir, 'h.ts', 'export function h(type: unknown) { return type; }\n');
+
+        const file = writeModule(dir, 'view.tsx', [
+            '/** @jsx h */',
+            'import { h } from \'./h.ts\';',
+            'export default <div />;',
+            '',
+        ].join('\n'));
+
+        for (const strategy of ['native', 'transpile'] as const) {
+            const reader = new ModuleReader({ strategy, jsx: { pragma: 'h' } });
+
+            const value = await expectParity(
+                async () => defaultOf(await reader.read(file)),
+                () => defaultOf(reader.readSync(file)),
+            );
+
+            expect(value).toEqual('div');
+        }
+    });
+
+    it('should transpile JSX syntax with the automatic runtime', async () => {
+        const dir = createScenario();
+
+        writeModule(dir, 'view.jsx', 'export default <div id="a" />;\n');
+        fs.mkdirSync(path.join(dir, 'node_modules', 'my-jsx'), { recursive: true });
+        writeModule(path.join(dir, 'node_modules', 'my-jsx'), 'package.json', JSON.stringify({
+            name: 'my-jsx',
+            exports: { './jsx-runtime': './jsx-runtime.js' },
+        }));
+        writeModule(path.join(dir, 'node_modules', 'my-jsx'), 'jsx-runtime.js', [
+            'exports.jsx = (type, props) => ({ type, props, runtime: \'automatic\' });',
+            'exports.jsxs = exports.jsx;',
+            'exports.Fragment = \'fragment\';',
+            '',
+        ].join('\n'));
+
+        const reader = new ModuleReader({
+            strategy: 'transpile',
+            jsx: { runtime: 'automatic', importSource: 'my-jsx' },
+        });
+
+        expect(defaultOf(await reader.read(path.join(dir, 'view.jsx')))).toEqual({
+            type: 'div',
+            props: { id: 'a' },
+            runtime: 'automatic',
+        });
+    });
+
+    it('should rebuild the transpiling loader when jsx changes', async () => {
+        const dir = createScenario();
+        const file = writeModule(dir, 'view.tsx', [
+            'const h = (type: unknown) => type;',
+            'export default <div />;',
+            '',
+        ].join('\n'));
+        const reader = new ModuleReader({ strategy: 'transpile', cache: false });
+
+        await expect(reader.read(file)).rejects.toThrow(LoadError);
+
+        reader.configure({ jsx: { pragma: 'h' } });
+
+        expect(defaultOf(await reader.read(file))).toEqual('div');
+    });
+
+    it('should route TSX and JSX files to the module reader', async () => {
+        const dir = createScenario();
+        const registry = new FormatRegistry();
+
+        for (const extension of ['.tsx', '.mtsx', '.ctsx', '.jsx']) {
+            const file = writeModule(dir, `file${extension}`, 'export default 1;\n');
+
+            const value = await expectParity(
+                async () => defaultOf(await registry.read(file)),
+                () => defaultOf(registry.readSync(file)),
+            );
+
+            expect(value).toEqual(1);
+        }
+    });
 });
 

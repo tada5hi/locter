@@ -1,6 +1,6 @@
 # Locter — Agent Guide
 
-Locter is a small Node.js/TypeScript library that locates files via glob patterns and reads and writes them on demand. Each supported file format couples a reader with an optional writer: `.json`, `.yml`/`.yaml`, and `.conf` are read- and writable, JavaScript/TypeScript modules (`.js`, `.mjs`, `.mts`, `.cjs`, `.cts`, `.ts`) are read-only. A singleton `FormatRegistry` dispatches by extension and can be extended with custom formats. The package ships as ESM-only.
+Locter is a small Node.js/TypeScript library that locates files via glob patterns and reads and writes them on demand. Each supported file format couples a reader with an optional writer: `.json`, `.yml`/`.yaml`, and `.conf` are read- and writable, JavaScript/TypeScript modules (`.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`, `.mtsx`, `.ctsx`) are read-only. A singleton `FormatRegistry` dispatches by extension and can be extended with custom formats. The package ships as ESM-only.
 
 ## Quick Reference
 

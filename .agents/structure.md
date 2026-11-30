@@ -103,7 +103,7 @@ locter/
 | Dependency       | Role                                                                          |
 |------------------|-------------------------------------------------------------------------------|
 | `fast-glob`      | Glob matcher backing every `locate*` function                                  |
-| `jiti`           | Runtime require/import of `.ts`/`.mts`/`.cts` in CJS or ESM contexts          |
+| `jiti`           | Runtime require/import of TS/TSX/JSX files in CJS or ESM contexts          |
 | `exsolve`        | Strict ESM module resolution with custom export conditions (`resolveModule`) |
 | `yaml`           | YAML parsing (`YAMLReader`) and Document-based grafting (`YAMLWriter`)        |
 | `destr`          | Safe `JSON.parse`-like value coercion in `ConfReader`                         |
