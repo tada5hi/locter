@@ -72,25 +72,52 @@ function readStackFiles(stack: unknown) : string[] {
         const location = match ? (match[1] ?? match[2] ?? '').trim() : '';
 
         if (location) {
-            let file = location.replace(/(:\d+){1,2}$/, '');
-
-            if (file.startsWith('file://')) {
-                try {
-                    file = fileURLToPath(file.replace(/[?#].*$/, ''));
-                } catch {
-                    // keep the url
-                }
-            }
-
-            files.push(file);
+            files.push(toFilePath(location.replace(/(:\d+){1,2}$/, '')));
         }
     }
 
     return files;
 }
 
+function toFilePath(location: string) : string {
+    if (location.startsWith('file://')) {
+        try {
+            return fileURLToPath(location.replace(/[?#].*$/, ''));
+        } catch {
+            // keep the url
+        }
+    }
+
+    return location;
+}
+
 function isNodeFrame(file: string) : boolean {
     return file.startsWith('node:');
+}
+
+/**
+ * The file Node names above the message of an error raised while
+ * compiling a module, e.g. '/app/enum.cts:2' or 'file:///app/enum.ts:1'.
+ */
+function readFailingFile(stack: string) : string | undefined {
+    const match = /^(.+):\d+$/.exec(stack.split('\n', 1)[0] as string);
+
+    return match ? toRealPath(toFilePath(match[1] as string)) : undefined;
+}
+
+/**
+ * The file a native read of `input` loads, as a real path.
+ */
+function resolveInputFile(input: string) : string | undefined {
+    try {
+        if (input.startsWith('file:')) {
+            return toRealPath(fileURLToPath(input));
+        }
+
+        return toRealPath(isFileSystemPath(input) ? path.resolve(input) : require.resolve(input));
+    } catch {
+        return undefined;
+    }
 }
 
 /**
@@ -102,8 +129,13 @@ function isNodeFrame(file: string) : boolean {
  * stripTypeScriptTypes, a failing dynamic import in its body) carries a
  * frame of that module. Without frames (Error.stackTraceLimit = 0) the
  * error is not attributed to loading.
+ *
+ * CommonJS loads lazily: a module which requires the failing one has run
+ * before the error, but Node's stack (10 frames by default) does not reach
+ * its frame. So unless the ESM loader visibly compiled the failing module,
+ * only the read file itself counts (Node names it above the message).
  */
-function isLoadingError(error: Error) : boolean {
+function isLoadingError(error: Error, input: string) : boolean {
     const files = readStackFiles(error.stack);
 
     if (files.length === 0 || !isNodeFrame(files[0] as string)) {
@@ -111,11 +143,25 @@ function isLoadingError(error: Error) : boolean {
     }
 
     const callers = new Set(readStackFiles(new Error('caller').stack));
-
-    return files.every((file) => isNodeFrame(file) ||
+    const loading = files.every((file) => isNodeFrame(file) ||
         file === '<anonymous>' ||
         file === 'native' ||
         callers.has(file));
+
+    if (!loading) {
+        return false;
+    }
+
+    // the ESM loader compiles a whole graph before any of it runs
+    const compiler = files.find((file) => !file.startsWith('node:internal/modules/typescript'));
+
+    if (compiler?.startsWith('node:internal/modules/esm/')) {
+        return true;
+    }
+
+    const failing = readFailingFile(error.stack as string);
+
+    return typeof failing !== 'undefined' && failing === resolveInputFile(input);
 }
 
 /**
@@ -145,13 +191,13 @@ function isTypeStrippingError(error: unknown, input: string) : boolean {
         undefined;
 
     if (code === 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX') {
-        return isLoadingError(underlying);
+        return isLoadingError(underlying, input);
     }
 
     return typeof code === 'undefined' &&
         !!process.features.typescript &&
         TYPESCRIPT_FILE.test(input) &&
-        isLoadingError(underlying);
+        isLoadingError(underlying, input);
 }
 
 /**
@@ -432,7 +478,7 @@ export class ModuleReader implements IReader {
         try {
             return await this.useInstance().import(id);
         } catch (e) {
-            removeFailedModules(before, id);
+            removeFailedModules(before, this.resolveTranspiled(id, ['node', 'import']));
 
             throw wrapLoaderError(e, input);
         }
@@ -445,9 +491,24 @@ export class ModuleReader implements IReader {
         try {
             return this.useInstance()(id);
         } catch (e) {
-            removeFailedModules(before, id);
+            removeFailedModules(before, this.resolveTranspiled(id, ['node', 'require']));
 
             throw wrapLoaderError(e, input);
+        }
+    }
+
+    /**
+     * The file a retry loaded, named like require.cache names it: package
+     * specifiers (incl. aliases) and file urls resolve to a file path.
+     */
+    protected resolveTranspiled(id: string, conditions: string[]) : string {
+        try {
+            const resolved = this.useInstance().esmResolve(id, { conditions, try: true });
+
+            return resolved ? toFilePath(resolved) : id;
+        } catch {
+            // cleanup must never hide the load error
+            return id;
         }
     }
 

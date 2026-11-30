@@ -880,6 +880,44 @@ describe('src/format/**', () => {
         });
     });
 
+    it('should remove the modules of a failed retry read by specifier or file url', async () => {
+        // require.cache holds file paths, the input may not be one
+        const input = path.join(dataDir, 'type-stripping-broken', 'index.ts');
+        const cases = [
+            {
+                id: '@fixture/broken',
+                error: nodeSyntaxError('TypeScript enum is not supported in strip-only mode', 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX'),
+            },
+            {
+                id: pathToFileURL(input).href,
+                error: nodeSyntaxError('Invalid or unexpected token'),
+            },
+        ];
+
+        const cached = () => Object.keys(createRequire(import.meta.url).cache)
+            .filter((key) => key.startsWith(path.dirname(input)));
+
+        await withTypeScriptFeature('strip', async () => {
+            for (const { id, error } of cases) {
+                const reader = new ModuleReader({
+                    alias: { '@fixture/broken': input },
+                    load: () => {
+                        throw error;
+                    },
+                    loadSync: () => {
+                        throw error;
+                    },
+                });
+
+                await expect(reader.read(id)).rejects.toBeInstanceOf(LoadError);
+                expect(cached()).toEqual([]);
+
+                expect(() => reader.readSync(id)).toThrow(LoadError);
+                expect(cached()).toEqual([]);
+            }
+        });
+    });
+
     it('should not retry a module which threw a SyntaxError while running', async () => {
         // a real run: the module counts its runs, then JSON.parse throws
         const counter = globalThis as { __locterRuntimeAsync?: number, __locterRuntimeSync?: number };
@@ -894,6 +932,40 @@ describe('src/format/**', () => {
                 .toThrow(LocterError);
             expect(counter.__locterRuntimeSync).toEqual(1);
         });
+    });
+
+    it('should only retry a CommonJS file which failed to load itself', async () => {
+        // a real run: CommonJS requires lazily, so a file which requires
+        // TypeScript Node can not strip has run before the error. Node's
+        // stack (10 frames by default, vitest may raise it) does not reach
+        // that file's frame.
+        // readSync only: vitest routes import() through vite, not Node.
+        const counter = globalThis as { __locterCjsEntry?: number, __locterCjsEnum?: number };
+        const dir = path.join(dataDir, 'type-stripping-cjs');
+        const reader = new ModuleReader();
+        const { stackTraceLimit } = Error;
+
+        try {
+            await withTypeScriptFeature('strip', () => {
+                // 3: only the type stripping frames, no loader frame
+                for (const [limit, runs] of [[10, 1], [3, 2]] as const) {
+                    Error.stackTraceLimit = limit;
+
+                    expect(() => reader.readSync(path.join(dir, 'entry.cts'))).toThrow(LocterError);
+                    expect(counter.__locterCjsEntry).toEqual(runs);
+                }
+
+                Error.stackTraceLimit = 10;
+
+                // the file which failed to load itself is retried, and runs once
+                const result = reader.readSync(path.join(dir, 'enum.cts')) as { color: string };
+
+                expect(result.color).toEqual('red');
+                expect(counter.__locterCjsEnum).toEqual(1);
+            });
+        } finally {
+            Error.stackTraceLimit = stackTraceLimit;
+        }
     });
 
     it('should not retry an unsupported syntax error raised by running code', async () => {

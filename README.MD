@@ -762,10 +762,13 @@ strip: enums, parameter properties and namespaces
 (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`), and decorators (a `SyntaxError` without
 a code, also when only an imported file uses them). With `'native'`, such a
 TypeScript file is read again through the transpiling loader. Only errors
-Node raises while loading count: a `SyntaxError` a module throws while
-running (e.g. from `JSON.parse`) is final, so no module runs twice. Invalid
-TypeScript (`ERR_INVALID_TYPESCRIPT_SYNTAX`) is not retried either, and when
-the retry fails as well, its error is thrown as a `LoadError`.
+Node raises before any code of the read file ran count, so no module runs
+twice: a `SyntaxError` a module throws while running (e.g. from
+`JSON.parse`) is final, and so is a failure in a CommonJS file other than
+the read one (CommonJS runs a requiring file first). Invalid TypeScript
+(`ERR_INVALID_TYPESCRIPT_SYNTAX`) is not retried either. When the retry
+fails as well, its error is thrown as a `LoadError`, or as a
+`NotFoundError` when a file or module is missing.
 
 Under `'transpile'`, ESM packages from `node_modules` are still imported
 natively by `read`, so they stay one shared instance with the host's own
