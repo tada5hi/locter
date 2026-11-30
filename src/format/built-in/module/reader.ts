@@ -7,6 +7,7 @@
 
 import { createJiti } from 'jiti';
 import type { JitiOptions } from 'jiti';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -266,6 +267,20 @@ function removeFailedModules(before: Set<string>, entry: string) : void {
     }
 }
 
+function hashJSXOptions(options: ModuleReaderJSXOptions) : string {
+    const normalized = [
+        options.runtime,
+        options.importSource,
+        options.pragma,
+        options.pragmaFrag,
+    ];
+
+    return createHash('sha256')
+        .update(JSON.stringify(normalized))
+        .digest('hex')
+        .slice(0, 16);
+}
+
 function validateOptions(options: ModuleReaderOptions) : void {
     const strategy = options.strategy ?? 'native';
 
@@ -343,6 +358,17 @@ export class ModuleReader implements IReader {
             }
 
             this.instance = createJiti(undefined as unknown as string, options);
+
+            // jiti's disk cache key tells JSX on from off, but not the JSX
+            // options: give every JSX configuration its own cache directory
+            // (inside the one jiti resolved), so another pragma or runtime
+            // never reuses stale output
+            const { fsCache } = this.instance.options;
+
+            if (isObject(this.jsx) && typeof fsCache === 'string') {
+                options.fsCache = path.join(fsCache, `jsx-${hashJSXOptions(this.jsx)}`);
+                this.instance = createJiti(undefined as unknown as string, options);
+            }
         }
 
         return this.instance;

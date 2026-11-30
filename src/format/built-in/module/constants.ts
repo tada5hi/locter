@@ -10,13 +10,14 @@
  * consumed by BOTH the built-in routing registry and the jiti config.
  */
 export const MODULE_FILE_EXTENSIONS = [
+    // order matters: jiti tries extensionless imports in this order
     '.js',
     '.mjs',
-    '.cjs',
-    '.jsx',
-    '.ts',
     '.mts',
+    '.cjs',
     '.cts',
+    '.ts',
+    '.jsx',
     '.tsx',
     '.mtsx',
     '.ctsx',

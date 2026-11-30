@@ -608,6 +608,50 @@ describe('src/format/built-in/module (options)', () => {
         expect(defaultOf(await reader.read(file))).toEqual('div');
     });
 
+    it('should resolve extensionless imports in the previous extension order', async () => {
+        const dir = createScenario();
+
+        writeModule(dir, 'dep.ts', 'export default \'ts\';\n');
+        writeModule(dir, 'dep.mts', 'export default \'mts\';\n');
+
+        const entry = writeModule(dir, 'entry.ts', 'import dep from \'./dep\';\nexport default dep;\n');
+        const reader = new ModuleReader({ strategy: 'transpile', transpileCache: false });
+
+        expect(defaultOf(reader.readSync(entry))).toEqual('mts');
+    });
+
+    it('should not reuse transpiled output of another jsx configuration', async () => {
+        const dir = createScenario();
+        const transpileCache = path.join(dir, 'cache');
+        const file = writeModule(dir, 'view.jsx', [
+            'const h = (type) => `h:${type}`;',
+            'const g = (type) => `g:${type}`;',
+            'export default <div />;',
+            '',
+        ].join('\n'));
+
+        const reader = new ModuleReader({
+            strategy: 'transpile',
+            cache: false,
+            transpileCache,
+            jsx: { pragma: 'h' },
+        });
+
+        expect(defaultOf(await reader.read(file))).toEqual('h:div');
+
+        reader.configure({ jsx: { pragma: 'g' } });
+        expect(defaultOf(await reader.read(file))).toEqual('g:div');
+
+        const other = new ModuleReader({
+            strategy: 'transpile',
+            cache: false,
+            transpileCache,
+            jsx: { pragma: 'h' },
+        });
+
+        expect(defaultOf(other.readSync(file))).toEqual('h:div');
+    });
+
     it('should route TSX and JSX files to the module reader', async () => {
         const dir = createScenario();
         const registry = new FormatRegistry();
