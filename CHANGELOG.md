@@ -23,6 +23,15 @@ locter 4.0 turns the library from a locator + loader into a **locator + reader +
 
 The `4.0.0-beta.*` entries below record how the line evolved during the prerelease phase.
 
+## [4.4.1](https://github.com/tada5hi/locter/compare/v4.4.0...v4.4.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump cross-spawn from 7.0.6 to 7.1.2 ([#929](https://github.com/tada5hi/locter/issues/929)) ([d2c9053](https://github.com/tada5hi/locter/commit/d2c9053fd23792a7926e46cbf3f1b4c9158a976c))
+* **deps-dev:** bump minimatch from 11.0.8 to 11.0.10 ([#931](https://github.com/tada5hi/locter/issues/931)) ([a6f55ef](https://github.com/tada5hi/locter/commit/a6f55ef32f9e354e1ba2be1f50589fe31bac342f))
+* **deps:** bump tada5hi/monoship from 2.2.1 to 2.4.0 ([#932](https://github.com/tada5hi/locter/issues/932)) ([96bb387](https://github.com/tada5hi/locter/commit/96bb387c22fff4425890c1206e610c695ed95430))
+
 ## [4.4.0](https://github.com/tada5hi/locter/compare/v4.3.0...v4.4.0) (2026-11-30)
 
 
