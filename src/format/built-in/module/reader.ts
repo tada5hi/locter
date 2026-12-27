@@ -28,6 +28,7 @@ import {
 } from '../../../utils';
 import type { IReader } from '../../types';
 import { MODULE_FILE_EXTENSIONS, TRANSPILE_ONLY_FILE_EXTENSIONS } from './constants';
+import { TRANSFORM_REVISION, createDecoratorFieldsPlugin } from './decorators';
 import type {
     ModuleLoadFn,
     ModuleLoadOptions,
@@ -339,7 +340,10 @@ export class ModuleReader implements IReader {
      */
     protected useInstance() : Jiti {
         if (!this.instance) {
-            const options : JitiOptions = { extensions: [...MODULE_FILE_EXTENSIONS] };
+            const options : JitiOptions = {
+                extensions: [...MODULE_FILE_EXTENSIONS],
+                transformOptions: { babel: { plugins: [createDecoratorFieldsPlugin] } },
+            };
 
             if (typeof this.cache !== 'undefined') {
                 options.moduleCache = this.cache;
@@ -359,14 +363,20 @@ export class ModuleReader implements IReader {
 
             this.instance = createJiti(undefined as unknown as string, options);
 
-            // jiti's disk cache key tells JSX on from off, but not the JSX
-            // options: give every JSX configuration its own cache directory
-            // (inside the one jiti resolved), so another pragma or runtime
-            // never reuses stale output
+            // jiti's disk cache key covers its version and the source, but
+            // neither the transform plugin nor the JSX options (only JSX on
+            // or off). Keep locter's output apart from other jiti users and
+            // older plugin revisions, and give every JSX configuration its
+            // own directory (inside the one jiti resolved), so stale output
+            // is never reused
             const { fsCache } = this.instance.options;
 
-            if (isObject(this.jsx) && typeof fsCache === 'string') {
-                options.fsCache = path.join(fsCache, `jsx-${hashJSXOptions(this.jsx)}`);
+            if (typeof fsCache === 'string') {
+                options.fsCache = path.join(
+                    fsCache,
+                    `locter-r${TRANSFORM_REVISION}`,
+                    ...(isObject(this.jsx) ? [`jsx-${hashJSXOptions(this.jsx)}`] : []),
+                );
                 this.instance = createJiti(undefined as unknown as string, options);
             }
         }
