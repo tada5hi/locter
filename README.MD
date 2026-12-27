@@ -760,7 +760,7 @@ const agent = await registry.read('./agents/foo/agent.ts');
 |------------------|------------|-----------------------------------------------------------------------------------------|
 | `strategy`       | `'native'` | `'native'`: `import()`/`require()` first, transpiling loader as fallback (also for TypeScript that Node's own type stripping can not run, see below). `'transpile'`: transpiling loader only for file paths; bare specifiers are read as with `'native'`. |
 | `cache`          | `true`     | Keep loaded modules in memory. `false` requires `strategy: 'transpile'`.                |
-| `transpileCache` | on         | Persist transpiled output on disk: `false`, `true`, or a directory path.                |
+| `transpileCache` | on         | Persist transpiled output on disk: `false`, `true`, or a directory path. locter writes into a `locter-r<revision>` subfolder. |
 | `alias`          | none       | Map bare specifiers to fixed paths.                                                     |
 | `jsx`            | `false`    | Compile JSX syntax: `true` (`React.createElement`) or `{ runtime, importSource, pragma, pragmaFrag }`. |
 
@@ -806,6 +806,11 @@ setModuleReader({
 With the classic runtime, a TypeScript file (`.tsx`) drops an import that
 only the JSX output uses (`import { h } from './h'`). Name the pragma in the
 file (`/** @jsx h */`) to keep it, or use the automatic runtime.
+
+Legacy decorators (TypeScript's `experimentalDecorators`, e.g. TypeORM
+entities) are transpiled with `design:type` metadata, and decorated class
+fields are initialized as TypeScript does, in declaration order. Load
+`reflect-metadata` yourself if the decorators read that metadata.
 
 Limits of fresh reads:
 
