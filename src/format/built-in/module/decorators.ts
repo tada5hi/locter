@@ -67,6 +67,14 @@ function isIdentityArrow(node: Node) : boolean {
         node.body.name === node.params[0].name;
 }
 
+/**
+ * Whether a transform created the node: only parsed nodes have a source
+ * position. The same expression written in the source must stay as it is.
+ */
+function isGenerated(node: Node) : boolean {
+    return typeof node.start !== 'number';
+}
+
 function isReflectMetadataCall(node: Node) : boolean {
     return (node.type === 'OptionalCallExpression' || node.type === 'CallExpression') &&
         (node.callee.type === 'OptionalMemberExpression' || node.callee.type === 'MemberExpression') &&
@@ -136,6 +144,7 @@ export function createDecoratorFieldsPlugin(api: BabelAPI) {
                 const { node } = path;
 
                 if (
+                    isGenerated(node) &&
                     node.operator === '||' &&
                     isReflectMetadataCall(node.left) &&
                     isIdentityArrow(node.right)

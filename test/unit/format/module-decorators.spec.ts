@@ -205,6 +205,42 @@ export function make(undefined: any) {
         expect(make({ enumerable: true }).count).toEqual(1);
     });
 
+    it('should keep a metadata fallback written in the source', async () => {
+        expect(reflect.metadata).toBeUndefined();
+
+        counter++;
+
+        const dir = path.join(tmpDir, `scenario-${counter}`);
+
+        fs.mkdirSync(dir);
+
+        const entry = path.join(dir, 'authored.ts');
+
+        // the shape jiti emits for decorators, next to a decorated field
+        fs.writeFileSync(entry, `
+const identity = (Reflect as any).metadata?.('app:key', 1) || ((value: any) => value);
+const plain = Reflect.metadata?.('app:key', 1) || ((value) => value);
+
+function Field() : PropertyDecorator {
+    return () => {};
+}
+
+export class Entity {
+    @Field() count: number = 1;
+}
+
+export const values = [identity(42), plain(42), new Entity().count];
+`);
+
+        const reader = new ModuleReader({ strategy: 'transpile', transpileCache: false });
+        const values = await expectParity(
+            async () => (await reader.read(entry) as { values: unknown[] }).values,
+            () => (reader.readSync(entry) as { values: unknown[] }).values,
+        );
+
+        expect(values).toEqual([42, 42, 1]);
+    });
+
     it('should emit design:type metadata for decorated fields', async () => {
         const types : Record<string, string> = {};
 
