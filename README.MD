@@ -104,9 +104,9 @@ import { locateMany } from 'locter';
     console.log(files);
     /*
     [
+        { directory: '/cwd/files', name: 'example-long', extension: '.ts', path: '/cwd/files/example-long.ts' },
         { directory: '/cwd/files', name: 'example', extension: '.js', path: '/cwd/files/example.js' },
-        { directory: '/cwd/files', name: 'example', extension: '.ts', path: '/cwd/files/example.ts' },
-        { directory: '/cwd/files', name: 'example-long', extension: '.ts', path: '/cwd/files/example-long.ts' }
+        { directory: '/cwd/files', name: 'example', extension: '.ts', path: '/cwd/files/example.ts' }
     ]
      */
 })
@@ -114,9 +114,14 @@ import { locateMany } from 'locter';
 
 A synchronous variant is also available: `locateManySync`
 
+The order is stable: patterns in the given order, for each pattern the
+working directories in the given order, and within those the matches with
+fewer path segments first, then sorted by path (by code unit, independent of
+the locale).
+
 **Single**
 
-Locating a single file will return information about the first file matching the pattern.
+Locating a single file will return information about the first file matching the pattern, i.e. the first item `locateMany` returns.
 
 ```typescript
 import { locate } from 'locter';

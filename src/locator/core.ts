@@ -44,11 +44,31 @@ function buildGlobJobs(
     return jobs;
 }
 
+/**
+ * fast-glob returns its matches in arbitrary order. Sort them: fewer path
+ * segments first (closer to the working directory), then by code unit, so
+ * the order depends neither on timing nor on the locale.
+ */
+function sortMatches(files: string[]) : string[] {
+    return files
+        .map((file) => ({ file, depth: file.split('/').length }))
+        .sort((a, b) => {
+            if (a.depth !== b.depth) {
+                return a.depth - b.depth;
+            }
+
+            return a.file < b.file ? -1 : 1;
+        })
+        .map((item) => item.file);
+}
+
 function* glob(job: GlobJob) : Generator<any, string[], any> {
-    return yield* op(
+    const files = yield* op(
         () => fg(job.pattern, job.options),
         () => fg.sync(job.pattern, job.options),
     );
+
+    return sortMatches(files);
 }
 
 export function* locateBody(

@@ -146,6 +146,7 @@ Locate:
   1. buildLocatorPatterns(pattern)        → string[]
   2. buildLocatorOptions(options)         → { path[], ignore[], onlyFiles, onlyDirectories }
   3. fast-glob runs each pattern × cwd
+     (matches sorted per run in core.ts: depth, then code unit; runs keep the order of patterns, then cwd)
   4. pathToLocatorInfo(absolutePath)      → { path, name, extension? }
 
 Read (FormatRegistry.read / readSync):
