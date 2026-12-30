@@ -23,6 +23,13 @@ locter 4.0 turns the library from a locator + loader into a **locator + reader +
 
 The `4.0.0-beta.*` entries below record how the line evolved during the prerelease phase.
 
+## [4.4.2](https://github.com/tada5hi/locter/compare/v4.4.1...v4.4.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump minimatch from 11.0.13 to 11.0.31 ([#937](https://github.com/tada5hi/locter/issues/937)) ([acf1991](https://github.com/tada5hi/locter/commit/acf1991cc70f316ce8aa41955eefe0800bb4c75f))
+
 ## [4.4.1](https://github.com/tada5hi/locter/compare/v4.4.0...v4.4.1) (2026-12-27)
 
 
